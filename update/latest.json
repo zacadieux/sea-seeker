@@ -1,0 +1,6 @@
+{
+ "build": 11700,
+ "version": "1.17.0",
+ "notes": "Weather that changes the sea, on-board effects, island and texture upgrades",
+ "web": { "file": "sea-seeker-1.17.0.zip", "sha256": "7ca2daf4fa094c1390ad35260253c3179fc67cb77ba44313e18c41bada04e34c" }
+}
