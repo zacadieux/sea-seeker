@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sea Seeker</title>
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+/* VOICE: salt-sprayed adventure, warm and brave
+   IDEA: a captain's brass-and-teak instrument panel over a living sea
+   PICTURE: the full-screen 3D ocean is the picture; HUD stays at the edges
+   COLOUR and TYPE: deep sea teal panels, white ink, coral accent; Cinzel Decorative titles, Nunito text
+   LAYOUT: stats top-left, weather instruments top-right, guns bottom-left, chart bottom-right */
+:root{--panel:rgba(6,38,44,.78);--edge:rgba(255,255,255,.16);--ink:#f2fbfb;--dim:#a9cfd1;--coral:#ff6b4a;--gold:#ffd166;--good:#5ee0a0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b2e33;color:var(--ink);font:15px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0}#game canvas{display:block;touch-action:none}
+.hidden{display:none!important}
+.panel{position:fixed;background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:10px 14px;backdrop-filter:blur(6px)}
+#tl{top:12px;left:12px;width:220px}
+#tr{top:12px;right:12px;width:250px;text-align:center}
+.gold{font-weight:800;font-size:22px;color:var(--gold)}
+.small{font-size:13px;color:var(--dim)}
+.bar{position:relative;height:16px;background:rgba(0,0,0,.4);border-radius:8px;overflow:hidden;margin:6px 0}
+.bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#e63946,#ff8c61);transition:width .2s}
+.bar span{position:absolute;inset:0;text-align:center;font-size:11px;font-weight:800;line-height:16px}
+#wxname{font-family:'Cinzel Decorative',serif;font-weight:700;font-size:16px}
+#compass{position:relative;width:96px;height:96px;margin:6px auto;border-radius:50%;border:2px solid var(--edge);background:radial-gradient(circle,rgba(255,255,255,.08),rgba(0,0,0,.3))}
+#windarrow{position:absolute;left:50%;top:50%;width:6px;height:80px;margin:-40px 0 0 -3px;transition:transform .3s}
+#windarrow::before{content:'';position:absolute;left:0;top:14px;width:6px;height:66px;background:var(--dim);border-radius:3px}
+#windarrow::after{content:'';position:absolute;left:-8px;top:0;border:11px solid transparent;border-bottom:16px solid var(--coral);border-top:0}
+#shipmark{position:absolute;left:50%;top:50%;width:14px;height:30px;margin:-15px 0 0 -7px;background:var(--ink);clip-path:polygon(50% 0,100% 35%,85% 100%,15% 100%,0 35%)}
+#msgs{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(460px,50vw);text-align:center;pointer-events:none}
+#msgs div{background:var(--panel);border-radius:10px;padding:6px 12px;margin-bottom:6px;font-weight:700;transition:opacity .6s}
+#prompt{position:fixed;bottom:150px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:8px 16px;font-weight:800;pointer-events:none;white-space:nowrap}
+#prompt:empty{display:none}
+#dig{position:fixed;bottom:118px;left:50%;width:240px;margin-left:-120px;height:14px;border-radius:7px;background:rgba(0,0,0,.5);overflow:hidden}
+#dig i{display:block;height:100%;width:0;background:var(--gold)}
+#guns{bottom:12px;left:12px;width:200px;font-weight:700;font-size:13px}
+#guns div{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0}
+.rl{flex:1;height:10px;background:rgba(0,0,0,.4);border-radius:5px;overflow:hidden;max-width:110px}
+.rl i{display:block;height:100%;background:var(--good)}
+#mini{position:fixed;bottom:12px;right:12px;width:180px;height:180px;border-radius:50%;border:2px solid var(--edge);background:#0e4a55}
+#labels div{position:fixed;transform:translate(-50%,-100%);font-size:12px;font-weight:800;text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none;text-align:center}
+#labels .hb{width:70px;height:6px;background:rgba(0,0,0,.5);border-radius:3px;margin:3px auto 0;overflow:hidden}
+#labels .hb i{display:block;height:100%;background:#e63946}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(4,24,28,.6);padding:16px;z-index:5}
+.card{background:#0b3a41;border:1px solid var(--edge);border-radius:18px;padding:22px 24px;width:min(640px,100%);max-height:100%;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+h1{font-family:'Cinzel Decorative',serif;font-weight:900;font-size:clamp(36px,7vw,58px);line-height:1.05;margin:0 0 4px;text-wrap:balance;color:#fff}
+h2{font-family:'Cinzel Decorative',serif;font-size:26px;margin:0 0 4px}
+h3{margin:16px 0 6px;font-size:15px;color:var(--gold)}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:14px 0;font-size:14px}
+kbd{display:inline-block;background:#06262b;border:1px solid var(--edge);border-radius:6px;padding:0 7px;font:700 13px/22px Nunito,sans-serif;min-width:24px;text-align:center}
+button{font:800 15px Nunito,sans-serif;color:#06262b;background:var(--gold);border:0;border-radius:10px;padding:0 18px;min-height:44px;cursor:pointer}
+button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{background:#5a7477;color:#203a3e;cursor:not-allowed}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--edge)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--edge)}
+.row b{display:block}.row .small{display:block}
+.pips{color:var(--gold);letter-spacing:2px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.tabs{display:flex;gap:6px;margin-top:12px}.tabs button{flex:1;background:#06262b;color:var(--ink);border:1px solid var(--edge)}.tabs button.on{background:var(--coral);color:#fff}
+#bigmap{width:min(92vmin,820px);height:min(92vmin,820px);border-radius:16px;border:2px solid var(--edge);background:#0e4a55}
+#keyhint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--dim);background:var(--panel);border-radius:10px;padding:5px 12px;white-space:nowrap}
+@media (max-width:600px){#tl{width:170px;padding:8px 10px}#tr{width:140px;padding:8px}#compass{width:70px;height:70px}#windarrow{height:60px;margin-top:-30px}#mini{width:120px;height:120px}#guns{width:150px}.gold{font-size:18px}#msgs{top:auto;bottom:330px;width:90vw}#prompt{bottom:330px;white-space:normal;text-align:center;width:80vw}}
+</style>
+<script type="importmap">{"imports":{"three":"./three.module.js","three/addons/":"./jsm/"}}</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="flash"></div>
+<div id="hud" class="hidden">
+  <div id="tl" class="panel">
+    <div class="gold"><span id="gold">0</span> gold</div>
+    <div class="bar"><i id="hpbar"></i><span id="hptxt"></span></div>
+    <div id="crewtxt" class="small"></div>
+    <div id="progress" class="small"></div>
+  </div>
+  <div id="tr" class="panel">
+    <div id="wxname">Calm seas</div>
+    <div id="compass"><div id="windarrow"></div><div id="shipmark"></div></div>
+    <div class="small"><span id="windtxt"></span></div>
+    <div class="small" id="seatxt"></div>
+    <div class="small"><b id="pos"></b></div>
+    <div class="small">Speed <b id="spd"></b> kn · <b id="sails"></b></div>
+    <div class="small" id="heel"></div>
+    <div class="small" id="forecast"></div>
+  </div>
+  <div id="msgs"></div>
+  <div id="prompt"></div>
+  <div id="dig" class="hidden"><i></i></div>
+  <div id="guns" class="panel">
+    <div>Port <kbd>Q</kbd><span class="rl"><i id="rlP"></i></span></div>
+    <div>Starboard <kbd>E</kbd><span class="rl"><i id="rlS"></i></span></div>
+  </div>
+  <canvas id="mini" width="360" height="360"></canvas>
+  <div id="labels"></div>
+  <div id="keyhint"><kbd>W</kbd><kbd>S</kbd> sails · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Q</kbd><kbd>E</kbd> or <kbd>Space</kbd> fire · <kbd>F</kbd> act · <kbd>M</kbd> chart · <kbd>V</kbd> walk the ship · <kbd>Esc</kbd> pause · <kbd>F11</kbd> fullscreen</div>
+</div>
+
+<div id="start" class="overlay">
+  <div class="card">
+    <h1>Sea Seeker</h1>
+    <div class="small">Read the wind, ride out the storms, outgun the pirates and dig up every buried chest in the archipelago.</div>
+    <div class="keys">
+      <span><kbd>W</kbd> <kbd>S</kbd></span><span>Set more sail or reef down: topsails, courses, then all plain sail (more sail needs more sailors)</span>
+      <span><kbd>A</kbd> <kbd>D</kbd></span><span>Put the helm over to port or starboard (the ship needs way on to answer the rudder)</span>
+      <span><kbd>Q</kbd> <kbd>E</kbd></span><span>Fire the port or starboard broadside (auto-ranges on the nearest pirate)</span>
+      <span><kbd>F</kbd></span><span>Dock at a harbor, or send a landing party to dig for treasure</span>
+      <span><kbd>M</kbd></span><span>Open the sea chart</span>
+      <span><kbd>Space</kbd></span><span>Fire the broadside on whichever side the camera is looking</span>
+      <span>Mouse drag</span><span>Look around the ship, wheel to zoom</span>
+      <span><kbd>Esc</kbd> <kbd>F11</kbd></span><span>Pause menu, fullscreen</span>
+    </div>
+    <div class="small">Sailing tip: a square-rigger cannot point closer than about 50° to the wind, so tack to work upwind. A beam or broad reach is fastest. In a storm, reef down (S) before she heels too far and the rigging carries away. Time your broadsides with the roll.</div>
+    <div class="btns"><button id="btnNew">Set sail</button><button id="btnCont" class="ghost hidden">Continue voyage</button></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <p class="small">Your voyage is saved automatically at every harbor, after every treasure and every 30 seconds.</p>
+    <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Volume <input id="vol" type="range" min="0" max="100" value="55" style="flex:1"></label>
+    <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Graphics quality <select id="quality" style="flex:1;font:700 15px Nunito,sans-serif;min-height:40px;border-radius:8px;background:#06262b;color:#fff;border:1px solid var(--edge);padding:0 8px"><option value="high">High (shadows, bloom, full resolution)</option><option value="medium">Medium</option><option value="low">Low (no shadows or bloom)</option></select></label>
+    <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Mouse sensitivity <input id="sens" type="range" min="20" max="250" value="100" style="flex:1"></label>
+    <div class="btns"><button id="btnResume">Resume</button><button id="btnFull" class="ghost">Toggle fullscreen</button><button id="btnTitle" class="ghost">Save and return to title</button></div>
+  </div>
+</div>
+<div id="menu" class="overlay hidden"><div class="card" id="menuCard"></div></div>
+<div id="mapov" class="overlay hidden"><canvas id="bigmap" width="1000" height="1000"></canvas></div>
+<div id="dead" class="overlay hidden">
+  <div class="card">
+    <h2>Your ship went down</h2>
+    <p class="small">The crew clung to the wreckage and drifted to the nearest harbor. Half your gold and half your crew were lost to the sea.</p>
+    <div class="btns"><button id="btnRespawn">Wash ashore</button></div>
+  </div>
+</div>
+
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

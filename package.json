@@ -1,0 +1,57 @@
+{
+  "name": "sea-seeker",
+  "productName": "Sea Seeker",
+  "version": "1.17.0",
+  "description": "A 3D sailing adventure: weather, ship upgrades, crew, pirate battles and island treasure.",
+  "main": "main.js",
+  "author": {
+    "name": "Zac",
+    "email": "sea-seeker@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/zacadieux",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage deb --publish never"
+  },
+  "build": {
+    "appId": "com.seaseeker.game",
+    "productName": "Sea Seeker",
+    "files": [
+      "main.js",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "synopsis": "3D sailing adventure",
+      "executableName": "sea-seeker",
+      "artifactName": "${name}-${version}-${arch}.${ext}"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libasound2 | libasound2t64"
+      ]
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "electron": "^39.8.10",
+    "electron-builder": "^26.18.0"
+  }
+}
