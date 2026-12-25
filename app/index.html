@@ -118,12 +118,14 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--edge
   </div>
 </div>
 
+<div id="fps" class="hidden" style="position:fixed;top:8px;left:50%;transform:translateX(-50%);font:700 13px Nunito,sans-serif;color:#cfe;background:rgba(6,38,44,.6);padding:2px 10px;border-radius:8px;pointer-events:none;z-index:5"></div>
 <div id="pause" class="overlay hidden">
   <div class="card">
     <h2>Paused</h2>
     <p class="small">Your voyage is saved automatically at every harbor, after every treasure and every 30 seconds.</p>
     <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Volume <input id="vol" type="range" min="0" max="100" value="55" style="flex:1"></label>
-    <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Graphics quality <select id="quality" style="flex:1;font:700 15px Nunito,sans-serif;min-height:40px;border-radius:8px;background:#06262b;color:#fff;border:1px solid var(--edge);padding:0 8px"><option value="high">High (shadows, bloom, full resolution)</option><option value="medium">Medium</option><option value="low">Low (no shadows or bloom)</option></select></label>
+    <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Graphics quality <select id="quality" style="flex:1;font:700 15px Nunito,sans-serif;min-height:40px;border-radius:8px;background:#06262b;color:#fff;border:1px solid var(--edge);padding:0 8px"><option value="auto">Auto (steps down if the frame rate drops)</option><option value="high">High (shadows, bloom, full resolution)</option><option value="medium">Medium</option><option value="low">Low (no shadows or bloom)</option></select></label>
+    <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0"><input id="showfps" type="checkbox" style="width:20px;height:20px"> Show frame rate</label>
     <label class="small" style="display:flex;gap:10px;align-items:center;margin:12px 0">Mouse sensitivity <input id="sens" type="range" min="20" max="250" value="100" style="flex:1"></label>
     <div class="btns"><button id="btnResume">Resume</button><button id="btnFull" class="ghost">Toggle fullscreen</button><button id="btnTitle" class="ghost">Save and return to title</button></div>
   </div>

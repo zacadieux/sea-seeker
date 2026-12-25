@@ -1,7 +1,7 @@
 {
   "name": "sea-seeker",
   "productName": "Sea Seeker",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "A 3D sailing adventure: weather, ship upgrades, crew, pirate battles and island treasure.",
   "main": "main.js",
   "author": {

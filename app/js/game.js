@@ -8,7 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { TAU, clamp, lerp, smooth, angDiff, wrand, WX, clockT } from './state.js';
 import { createOcean, waveH, updateSeaState, PREVAILING, SEA, gustAt } from './ocean.js';
 import { createSky } from './sky.js';
-import { buildIslands, islandR, WORLD, FOLIAGE } from './islands.js';
+import { buildIslands, islandR, WORLD, FOLIAGE, updateIslandLOD } from './islands.js';
 import { buildShip, animateShip, animatePerson, setCrew, setGuns, SHIP_L, SHIP_B, hullHalf, deckY, tz } from './ship.js';
 import { buildTown, createWalker, MOOR } from './town.js';
 import * as TX from './textures.js';
@@ -18,7 +18,7 @@ const $ = id => document.getElementById(id);
 const R = Math.random, V3 = THREE.Vector3;
 
 /* ---------------- settings ---------------- */
-const SET = { quality: 'high', vol: 0.55, sens: 1 };
+const SET = { quality: 'auto', vol: 0.55, sens: 1, fps: false };
 try { Object.assign(SET, JSON.parse(localStorage.getItem('seaseeker_settings') || '{}')); } catch (e) { }
 const saveSettings = () => { try { localStorage.setItem('seaseeker_settings', JSON.stringify(SET)); } catch (e) { } };
 
@@ -82,8 +82,9 @@ const grade = new ShaderPass({
       gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }`,
 });
 composer.addPass(grade);
+let autoQ = 'high';
 function applyQuality() {
-  const q = SET.quality, pr = q === 'high' ? Math.min(devicePixelRatio, 2) : q === 'medium' ? 1 : 0.75;
+  const q = SET.quality === 'auto' ? autoQ : SET.quality, pr = q === 'high' ? Math.min(devicePixelRatio, 2) : q === 'medium' ? 1 : 0.75;
   renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   sun.castShadow = q !== 'low'; bloom.enabled = q !== 'low'; grade.enabled = q !== 'low'; shafts.enabled = q === 'high'; gtao.enabled = q === 'high';
@@ -138,7 +139,18 @@ const sfx = (() => {
     whistle: k => { if (!ac) return; if (!whG) { const o = ac.createOscillator(), f = ac.createBiquadFilter(); o.type = 'sine'; o.frequency.value = 900; whO = o; whG = ac.createGain(); whG.gain.value = 0; f.type = 'bandpass'; f.frequency.value = 1000; o.connect(f).connect(whG).connect(master); o.start(); }
       whG.gain.value = 0.025 * k; whO.frequency.value = 700 + k * 500 + Math.sin(ac.currentTime * 1.7) * 60 * k; },
     sea: k => { if (!ac) return; rainG.gain.value = Math.max(rainG.gain.value, 0); },
-    ambient: (s, wind, speed) => { if (!ac) return; windG.gain.value = 0.02 + s * 0.16; windF.frequency.value = 250 + wind * 22; washG.gain.value = 0.06 + s * 0.25 + speed * 0.012; washF.frequency.value = 220 + speed * 35 + s * 300; rainG.gain.value = smooth(0.6, 0.85, s) * 0.12; },
+    ambient: (s, wind, speed, rain = 0, below = 0) => { if (!ac) return; const t = ac.currentTime, k = 0.25;
+      windG.gain.setTargetAtTime(0.02 + s * 0.16, t, k); windF.frequency.setTargetAtTime(250 + wind * 22, t, k);
+      washG.gain.setTargetAtTime(0.06 + s * 0.25 + speed * 0.012, t, k); washF.frequency.setTargetAtTime((220 + speed * 35 + s * 300) * (1 - below * 0.5), t, k);
+      rainG.gain.setTargetAtTime(rain * (0.13 - below * 0.09), t, 0.6); },
+    // a wave slapping the hull: a short low thud with a hiss of spray
+    slap: (vol = 0.3) => { noise(0.35, 260 + Math.random() * 120, vol); noise(0.5, 1800 + Math.random() * 600, vol * 0.25, 'bandpass', 0.04); },
+    // a distant gull: two or three falling cries
+    gull: (vol = 0.06) => { if (!ac) return; const n = 2 + Math.floor(Math.random() * 2), f0 = 1500 + Math.random() * 500;
+      for (let i = 0; i < n; i++) { const t = ac.currentTime + i * (0.28 + Math.random() * 0.1), o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 1.15, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.62, t + 0.22); f.type = 'bandpass'; f.frequency.value = f0; f.Q.value = 4;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+        o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.3); } },
   };
 })();
 
@@ -721,7 +733,8 @@ function setPause(on) { $('pause').classList.toggle('hidden', !on); paused = on;
 $('btnResume').addEventListener('click', () => setPause(false));
 $('btnFull').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { }); });
 $('btnTitle').addEventListener('click', () => { save(); location.reload(); });
-$('vol').value = SET.vol * 100; $('sens').value = SET.sens * 100; $('quality').value = SET.quality;
+$('vol').value = SET.vol * 100; $('sens').value = SET.sens * 100; $('quality').value = SET.quality; $('showfps').checked = !!SET.fps; $('fps').classList.toggle('hidden', !SET.fps);
+$('showfps').addEventListener('change', e => { SET.fps = e.target.checked; $('fps').classList.toggle('hidden', !SET.fps); saveSettings(); });
 $('vol').addEventListener('input', e => { SET.vol = e.target.value / 100; sfx.volume(SET.vol); saveSettings(); });
 $('sens').addEventListener('input', e => { SET.sens = e.target.value / 100; saveSettings(); });
 $('quality').addEventListener('change', e => { SET.quality = e.target.value; applyQuality(); saveSettings(); });
@@ -895,7 +908,7 @@ function updatePlayer(dt, T) {
 }
 // effects you see and hear on board: green water and spray over the bow in a seaway, water streaming from the scuppers,
 // wet decks, the hull creaking as she rolls, the rigging singing in a gale
-let creakT = 2, lastRollV = 0, scupT = 0;
+let creakT = 2, lastRollV = 0, scupT = 0, slapT = 0;
 const _sp = new V3();
 function shipEffects(dt, u, fwx, fwz, rx, rz) {
   const sea = SEA.hs, bowDip = -PV.pitchV;
@@ -905,7 +918,9 @@ function shipEffects(dt, u, fwx, fwz, rx, rz) {
       const up = 4 + R() * 4 + sea * 1.2, aft = 2 + u * 0.6 + R() * 3, ww = WX.speed * 0.12;
       fx({ pos: _sp.clone(), vel: new V3(PV.vel.x - fwx * aft + rx * (R() - 0.5) * 4 + Math.sin(WX.dir) * ww, up, PV.vel.z - fwz * aft + rz * (R() - 0.5) * 4 + Math.cos(WX.dir) * ww), size: 0.6 + R() * 0.6, life: 1.6, g: 9.8, drag: 0.6, op: 0.75, color: SPRAY, grow: 2.2 }); }
     WX.wet = Math.min(1, WX.wet + 0.03 * sea);
+    if (slapT <= 0) { slapT = 0.7; sfx.slap(clamp(0.12 + sea * 0.08, 0.1, 0.5)); }
   }
+  slapT -= dt;
   // water sloshing out of the lee scuppers when the deck is awash
   scupT -= dt;
   if (WX.wet > 0.25 && scupT <= 0) { scupT = 0.12; const low = PV.roll > 0 ? -1 : 1; PS.body.updateMatrixWorld();
@@ -998,10 +1013,21 @@ let saveT = 30;
 const _fogGrey = new THREE.Color(0xaab4b8);
 const shV = new V3(), shV2 = new V3(), camPos = new V3(), look = new V3(), sunCol = new THREE.Color(), amb = new THREE.Color(), fogC = new THREE.Color();
 camera.position.set(PV.pos.x + 60, 25, PV.pos.z + 60);
-let envT = 0;
+let envT = 0, gullT = 5;
 const focusV = new V3();
+// frame-rate meter and Auto quality: if the game runs below ~32 fps for a few seconds, drop one quality step
+const perf = { n: 0, t: 0, low: 0 };
+function trackFps(raw) {
+  perf.n++; perf.t += raw; if (perf.t < 1) return;
+  const fps = perf.n / perf.t; perf.n = 0; perf.t = 0;
+  if (SET.fps) $('fps').textContent = `${Math.round(fps)} fps · ${SET.quality === 'auto' ? 'auto ' + autoQ : SET.quality}`;
+  if (SET.quality !== 'auto' || paused || !started) { perf.low = 0; return; }
+  perf.low = fps < 32 ? perf.low + 1 : 0;
+  if (perf.low >= 4 && autoQ !== 'low') { autoQ = autoQ === 'high' ? 'medium' : 'low'; perf.low = -6; applyQuality(); msg(`Graphics set to ${autoQ} to keep the game smooth (change it in the pause menu).`); }
+}
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
+  trackFps(rawDt);
   if (!paused || !started) {
     clockT.t += dt; const T = clockT.t;
     updateWeather(dt);
@@ -1070,6 +1096,7 @@ function frame() {
   updateRain(dt);
   // island life: foliage sway, chimney smoke, moored boats riding the swell, storm spray
   FOLIAGE.uTime.value = clockT.t; FOLIAGE.uWind.value = 0.15 + WX.s * 1.1 + WX.gust * 0.03;
+  updateIslandLOD(islands, camera.position.x, camera.position.z, dt || 0.25);
   envT -= dt;
   if (envT <= 0 && !paused) {
     envT = 0.25;
@@ -1093,7 +1120,9 @@ function frame() {
     shafts.uniforms.uStr.value = 0.3 * smooth(0.05, 0.45, fwd) * smooth(-0.02, 0.12, sky.sunDir.y) * (1 - storm) * (1 - below); }
   if (below > 0.5) rain.visible = false;
   ocean.setShipMask(PS.body);
-  sfx.ambient(WX.s * (1 - below * 0.6), WX.speed * (1 - below * 0.5), Math.abs(PV.u) * (1 - below * 0.5));
+  sfx.ambient(WX.s * (1 - below * 0.6), WX.speed * (1 - below * 0.5), Math.abs(PV.u) * (1 - below * 0.5), WX.rainK, below);
+  // gulls cry within earshot of land in fair weather
+  if (started && !paused && (gullT -= dt) < 0) { gullT = 4 + R() * 9; const d = Math.min(...islands.map(I => Math.hypot(I.x - camera.position.x, I.z - camera.position.z) - I.r)); if (d < 260 && WX.rainK < 0.3) sfx.gull(0.07 * (1 - d / 260) * (1 - below)); }
   if (started) updateHUD();
   composer.render();
   requestAnimationFrame(frame);

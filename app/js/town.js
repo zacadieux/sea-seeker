@@ -9,6 +9,7 @@ import { buildPerson } from './characters.js';
 import { animatePerson } from './ship.js';
 import { TAU, clamp, lerp } from './state.js';
 import { terrainH, townXZ, TOWN_Y } from './islands.js';
+import { mergeStatic } from './merge.js';
 
 const std = o => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9 }, o));
 const setMat = (set, o = {}) => std(Object.assign({ map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, roughness: 1 }, o));
@@ -412,35 +413,6 @@ export function buildTown(I, scene) {
 }
 
 // merge every static mesh under root into one mesh per material
-function mergeStatic(root) {
-  root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), byMat = new Map(), kill = [];
-  root.traverse(o => {
-    if (o.userData.dyn) return 'skip';
-    if (!o.isMesh || Array.isArray(o.material)) return;
-    let p = o.parent, dynP = false; while (p && p !== root) { if (p.userData.dyn) dynP = true; p = p.parent; }
-    if (dynP) return;
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    if (!g.attributes.normal) g.computeVertexNormals();
-    g.clearGroups(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    const key = o.material.uuid + (o.castShadow ? 's' : 'n');
-    if (!byMat.has(key)) byMat.set(key, { mat: o.material, shadow: o.castShadow, list: [] });
-    byMat.get(key).list.push(g); kill.push(o);
-  });
-  const dynKeep = new Set();
-  // dyn groups hold people/boats: protect their subtrees from removal
-  root.traverse(o => { if (o.userData.dyn) o.traverse(c => dynKeep.add(c)); });
-  for (const o of kill) if (!dynKeep.has(o)) o.parent.remove(o);
-  for (const { mat, shadow, list } of byMat.values()) {
-    const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = shadow; m.receiveShadow = true; root.add(m);
-  }
-  // drop empty groups left behind
-  const empties = []; root.traverse(o => { if (o !== root && o.type === 'Group' && !o.userData.dyn && o.children.length === 0) empties.push(o); });
-  for (const o of empties) o.parent && o.parent.remove(o);
-}
-
 /* ---------- walking ashore ---------- */
 export function createWalker(T) {
   const st = { on: false, tp: false, x: 0, z: -20, y: PIER_Y, yaw: 0, pitch: -0.05, vx: 0, vz: 0, speed: 0, bob: 0, air: 0, vy: 0, crouch: 0, dip: 0, dipV: 0, roll: 0, jumpBuf: 0 };

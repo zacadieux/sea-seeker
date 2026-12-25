@@ -5,6 +5,7 @@ import { TAU, clamp, lerp, smooth } from './state.js';
 import { buildPerson } from './characters.js';
 import { buildBoat } from './boats.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeStatic } from './merge.js';
 
 export const SHIP_L = 30, SHIP_B = 4.4;
 export function frame(t) {
@@ -483,6 +484,10 @@ export function buildShip(pirate, lvl = 2) {
   captain.legs[0].rotation.x = 0.08; captain.legs[1].rotation.x = -0.12;
   const shipObj = { deckMat, g, body, sails, rudder, wheel, cannons, crew, captain, deckBlocks, flag, flagGeo, flagBase, flagPiv, lantern, pirate, hullMat };
   if (!pirate) shipObj.interior = buildInterior(body, { wood, dark, iron, brass, spar });
+  // everything that moves, bends or toggles keeps its own mesh; the rest of the ship merges per material
+  for (const sl of sails) (sl.piv || sl.mesh).userData.dyn = true;
+  for (const o of [rudder, wheel, flagPiv, flag, captain.g, ...crew.map(c => c.g), ...cannons.port, ...cannons.stbd]) if (o) o.userData.dyn = true;
+  if (!globalThis.__noMerge) mergeStatic(body);
   return shipObj;
 }
 

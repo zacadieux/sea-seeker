@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { buildBoat } from './boats.js';
+import { mergeStatic } from './merge.js';
 import { TAU, clamp, lerp, smooth, fbm, wrand, angDiff } from './state.js';
 
 export const WORLD = 1800;
@@ -233,6 +234,12 @@ function driftGeo() {
   const g = mergeGeometries(parts.map(x => x.toNonIndexed())); g.computeVertexNormals(); return g;
 }
 
+const LOD_D = [Infinity, 900, 380];
+let lodT = 0;
+export function updateIslandLOD(islands, cx, cz, dt) {
+  if ((lodT -= dt) > 0) return; lodT = 0.25;
+  for (const I of islands) { if (!I.veg) continue; const d = Math.hypot(I.x - cx, I.z - cz) - I.r; for (const [m, l] of I.veg) m.visible = d < LOD_D[l]; }
+}
 export function buildIslands(scene) {
   const islands = [{ x: 0, z: 0, r: 72 }];
   for (let tries = 0; islands.length < 24 && tries < 5000; tries++) {
@@ -272,11 +279,41 @@ export function buildIslands(scene) {
   const bush = cardCluster(12, 1.3, 0.8, 1.3, 0.8, 1.5);
   const tuft = mergeGeometries([0, 1, 2].map(k => new THREE.PlaneGeometry(1.3, 0.9).translate(0, 0.42, 0).rotateY(k * Math.PI / 3)));
   { const n = tuft.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); }
-  const M = { palm: [], palm2: [], tree: [], broad: [], rock: [], slab: [], stack: [], bush: [], tuft: [], fern: [], bloom: [], drift: [] };
   const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
   const place = (arr, x, y, z, s, rotY, tilt = 0, sy = s) => { e.set(tilt * (Math.random() - 0.5), rotY, tilt * (Math.random() - 0.5)); q.setFromEuler(e); mtx.compose(ps.set(x, y, z), q, sc.set(s, sy, s)); arr.push(mtx.clone()); };
 
+  // Vegetation is instanced per island, so islands out of view are culled and far ones drop their small
+  // details (grass, ferns, flowers, driftwood); updateIslandLOD() switches those layers by distance.
+  const bark = repeated(TX.barkSet(), 2, 1);
+  const leaf = swayMat(std({ map: TX.leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.03);
+  const fol = swayMat(std({ map: TX.foliageTexture(0), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.012);
+  const fol2 = swayMat(std({ map: TX.foliageTexture(1), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.02);
+  const tuftMat = swayMat(std({ map: TX.grassTuftTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.18);
+  const rockSet = TX.rockSet();
+  const VM = { nut: std({ color: 0x5a4a22, roughness: 0.6 }), bark: setMat(bark), broadBark: setMat(bark, { color: 0x8a7a6a }), treeBark: setMat(bark, { color: 0x9a8a78 }),
+    bloom: std({ color: 0xffffff, roughness: 0.8 }), drift: setMat(bark, { color: 0xd8d0c4 }), rock: setMat(rockSet) };
+  const vegetate = (I, M) => {
+    I.veg = [];
+    const inst = (geo, mat, arr, tint, shadow = true, lod = 0) => {
+      if (!arr.length) return null;
+      const m = new THREE.InstancedMesh(geo, mat, arr.length);
+      arr.forEach((x, i) => m.setMatrixAt(i, x));
+      if (tint) { const c = new THREE.Color(); for (let i = 0; i < arr.length; i++) m.setColorAt(i, c.copy(tint).offsetHSL((Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.14)); }
+      m.castShadow = shadow; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); I.veg.push([m, lod]); return m;
+    };
+    inst(palm.trunk, VM.bark, M.palm); inst(palm.fronds, leaf, M.palm, new THREE.Color(0xffffff)); inst(palm.nuts, VM.nut, M.palm, null, true, 1);
+    inst(palm2.trunk, VM.bark, M.palm2); inst(palm2.fronds, leaf, M.palm2, new THREE.Color(0xf0f4e0)); inst(palm2.nuts, VM.nut, M.palm2, null, true, 1);
+    inst(broad.trunk, VM.broadBark, M.broad); inst(broad.canopy, fol, M.broad, new THREE.Color(0xd8e0c8));
+    inst(fern, leaf, M.fern, new THREE.Color(0xc8e0b0), false, 2);
+    { const bm = inst(bloom, VM.bloom, M.bloom, null, false, 2), c = new THREE.Color(); if (bm) for (let i = 0; i < M.bloom.length; i++) bm.setColorAt(i, c.set(BLOOMS[Math.floor(Math.random() * BLOOMS.length)])); }
+    inst(drift, VM.drift, M.drift, null, true, 2);
+    inst(slab, VM.rock, M.slab, new THREE.Color(0xc8c2b6), true, 1); inst(stack, VM.rock, M.stack, new THREE.Color(0xb8b0a4));
+    inst(tree.trunk, VM.treeBark, M.tree); inst(tree.canopy, fol, M.tree, new THREE.Color(0xffffff));
+    inst(rock, VM.rock, M.rock, new THREE.Color(0xd8d2c8), true, 1); inst(bush, fol2, M.bush, new THREE.Color(0xeeeeee), true, 1);
+    inst(tuft, tuftMat, M.tuft, new THREE.Color(0xffffff), false, 2);
+  };
   for (const I of islands) {
+    const M = { palm: [], palm2: [], tree: [], broad: [], rock: [], slab: [], stack: [], bush: [], tuft: [], fern: [], bloom: [], drift: [] };
     const half = I.r * 1.55, seg = Math.round(clamp(I.r * 1.8, 100, 190));
     const geo = new THREE.PlaneGeometry(half * 2, half * 2, seg, seg).rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
@@ -353,32 +390,13 @@ export function buildIslands(scene) {
       place(M.stack, I.x + x, terrainH(I, x, z) - 0.6, I.z + z, s * 1.5, Math.random() * TAU, 0.12, s * (0.8 + Math.random() * 0.4));
       for (let j = 0; j < 4; j++) { const t = Math.random() * TAU, d = s * (1.6 + Math.random() * 0.8), px = x + Math.cos(t) * d, pz = z + Math.sin(t) * d; place(M.slab, I.x + px, terrainH(I, px, pz) - 0.4, I.z + pz, 0.8 + Math.random() * 1.4, Math.random() * TAU, 0.7); }
     }
-    if (I.town) { /* built by town.js */ } else if (I.port) buildPort(I, grp); else buildTreasure(I, grp);
+    if (I.town) { /* built by town.js */ } else if (I.port) {
+      buildPort(I, grp);
+      for (const o of [I.flag, I.beam, I.lamp, ...I.boats.map(b => b.g)]) if (o) o.userData.dyn = true;
+      if (!globalThis.__noMerge) mergeStatic(grp);
+    } else buildTreasure(I, grp);
+    vegetate(I, M);
   }
-
-  const inst = (geo, mat, arr, tint, shadow = true) => {
-    const m = new THREE.InstancedMesh(geo, mat, arr.length);
-    arr.forEach((x, i) => m.setMatrixAt(i, x));
-    if (tint) { const c = new THREE.Color(); for (let i = 0; i < arr.length; i++) m.setColorAt(i, c.copy(tint).offsetHSL((Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.15, (Math.random() - 0.5) * 0.14)); }
-    m.castShadow = shadow; m.receiveShadow = true; scene.add(m); return m;
-  };
-  const bark = repeated(TX.barkSet(), 2, 1);
-  const leaf = swayMat(std({ map: TX.leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.03);
-  const fol = swayMat(std({ map: TX.foliageTexture(0), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.012);
-  const fol2 = swayMat(std({ map: TX.foliageTexture(1), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.02);
-  const tuftMat = swayMat(std({ map: TX.grassTuftTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.35 }), 0.18);
-  const rockSet = TX.rockSet();
-  const nutM = std({ color: 0x5a4a22, roughness: 0.6 }), barkM = setMat(bark);
-  inst(palm.trunk, barkM, M.palm); inst(palm.fronds, leaf, M.palm, new THREE.Color(0xffffff)); inst(palm.nuts, nutM, M.palm);
-  inst(palm2.trunk, barkM, M.palm2); inst(palm2.fronds, leaf, M.palm2, new THREE.Color(0xf0f4e0)); inst(palm2.nuts, nutM, M.palm2);
-  inst(broad.trunk, setMat(bark, { color: 0x8a7a6a }), M.broad); inst(broad.canopy, fol, M.broad, new THREE.Color(0xd8e0c8));
-  inst(fern, leaf, M.fern, new THREE.Color(0xc8e0b0), false);
-  { const bm = inst(bloom, std({ color: 0xffffff, roughness: 0.8 }), M.bloom, null, false), c = new THREE.Color(); for (let i = 0; i < M.bloom.length; i++) bm.setColorAt(i, c.set(BLOOMS[Math.floor(Math.random() * BLOOMS.length)])); }
-  inst(drift, setMat(bark, { color: 0xd8d0c4 }), M.drift);
-  inst(slab, setMat(rockSet), M.slab, new THREE.Color(0xc8c2b6)); inst(stack, setMat(rockSet), M.stack, new THREE.Color(0xb8b0a4));
-  inst(tree.trunk, setMat(bark, { color: 0x9a8a78 }), M.tree); inst(tree.canopy, fol, M.tree, new THREE.Color(0xffffff));
-  inst(rock, setMat(rockSet), M.rock, new THREE.Color(0xd8d2c8)); inst(bush, fol2, M.bush, new THREE.Color(0xeeeeee));
-  inst(tuft, tuftMat, M.tuft, new THREE.Color(0xffffff), false);
 
   const ports = islands.filter(I => I.port), treasureIsles = islands.filter(I => !I.port);
   return { islands, ports, treasureIsles };
