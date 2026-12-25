@@ -1,6 +1,6 @@
 {
- "build": 11700,
- "version": "1.17.0",
- "notes": "Weather that changes the sea, on-board effects, island and texture upgrades",
- "web": { "file": "sea-seeker-1.17.0.zip", "sha256": "7ca2daf4fa094c1390ad35260253c3179fc67cb77ba44313e18c41bada04e34c" }
+ "build": 11800,
+ "version": "1.18.0",
+ "notes": "Faster rendering, Auto graphics quality, frame-rate readout and sound polish",
+ "web": { "file": "sea-seeker-1.18.0.zip", "sha256": "4303b9917bff5c9b39b7ad98a4e274587dbc44e92f8eda7ff32e712875f3264d" }
 }
